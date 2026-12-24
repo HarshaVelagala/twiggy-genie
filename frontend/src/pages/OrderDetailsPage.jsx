@@ -1,0 +1,10 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { getOrder } from "../services/commerceApi.js";
+export default function OrderDetailsPage() {
+  const { orderId } = useParams(); const [order, setOrder] = useState(null); const [error, setError] = useState(""); const [loading, setLoading] = useState(true);
+  useEffect(() => { let active = true; getOrder(orderId).then(({ order: result }) => { if (active) setOrder(result); }).catch((e) => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [orderId]);
+  if (loading) return <p className="mx-auto my-12 max-w-3xl text-center text-slate-600">Loading order…</p>;
+  if (error || !order) return <p className="mx-auto my-12 max-w-3xl rounded-xl bg-red-50 p-5 text-red-800" role="alert">{error || "Order not found"}</p>;
+  return <section className="mx-auto my-8 max-w-3xl rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200"><Link className="text-sm font-medium text-emerald-800 hover:underline" to="/orders">← My orders</Link><h1 className="mt-4 text-3xl font-bold">{order.restaurantName}</h1><p className="mt-2 text-sm text-slate-600">Order {order._id} · {new Date(order.createdAt).toLocaleString()}</p><p className="mt-4 inline-block rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-900">{order.status.replaceAll("_", " ")}</p><div className="mt-5 divide-y">{order.items.map((item) => <div className="flex justify-between py-3" key={item.dishId}><span>{item.dishName} × {item.quantity}</span><span>₹{item.subtotal}</span></div>)}</div><dl className="mt-4 space-y-2 border-t pt-4 text-sm"><div className="flex justify-between"><dt>Subtotal</dt><dd>₹{order.subtotal}</dd></div><div className="flex justify-between font-semibold"><dt>Total</dt><dd>₹{order.total}</dd></div><div className="flex justify-between"><dt>Payment</dt><dd>{order.paymentMethod === "cod" ? "Cash on Delivery" : "Demo payment"}</dd></div><div><dt className="text-slate-500">Delivery address</dt><dd className="mt-1">{order.deliveryAddress}</dd></div></dl></section>;
+}

@@ -1,0 +1,22 @@
+{
+  "name": "twiggy-genie",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "backend",
+    "mcp-server",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n backend,frontend \"npm run dev --workspace=@twiggy-genie/backend\" \"npm run dev --workspace=@twiggy-genie/frontend\"",
+    "dev:backend": "npm run dev --workspace=@twiggy-genie/backend",
+    "dev:mcp": "npm run dev --workspace=@twiggy-genie/mcp-server",
+    "dev:frontend": "npm run dev --workspace=@twiggy-genie/frontend",
+    "build": "npm run build --workspace=@twiggy-genie/frontend",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

@@ -1,0 +1,16 @@
+import { Router } from "express";
+import authenticate, { requireAdmin } from "../middleware/authenticate.js";
+import { createDish, createRestaurant, dashboard, getOrder, listDishes, listOrders, listRestaurants, updateDish, updateOrderStatus, updateRestaurant } from "../controllers/admin.js";
+const router = Router();
+router.use(authenticate, requireAdmin);
+router.get("/dashboard", dashboard);
+router.get("/restaurants", listRestaurants);
+router.post("/restaurants", createRestaurant);
+router.patch("/restaurants/:id", updateRestaurant);
+router.get("/dishes", listDishes);
+router.post("/dishes", createDish);
+router.patch("/dishes/:id", updateDish);
+router.get("/orders", listOrders);
+router.get("/orders/:orderId", getOrder);
+router.patch("/orders/:orderId/status", updateOrderStatus);
+export default router;

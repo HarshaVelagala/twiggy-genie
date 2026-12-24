@@ -1,0 +1,10 @@
+import { apiRequest } from "./api.js";
+const call = (path, options = {}) => apiRequest(path, options);
+export const getAdminDashboard = () => call("/api/admin/dashboard");
+export const getAdminRestaurants = (query = "") => call(`/api/admin/restaurants${query}`);
+export const saveAdminRestaurant = (id, body) => call(id ? `/api/admin/restaurants/${encodeURIComponent(id)}` : "/api/admin/restaurants", { method: id ? "PATCH" : "POST", body: JSON.stringify(body) });
+export const getAdminDishes = (query = "") => call(`/api/admin/dishes${query}`);
+export const saveAdminDish = (id, body) => call(id ? `/api/admin/dishes/${encodeURIComponent(id)}` : "/api/admin/dishes", { method: id ? "PATCH" : "POST", body: JSON.stringify(body) });
+export const getAdminOrders = (query = "") => call(`/api/admin/orders${query}`);
+export const getAdminOrder = (id) => call(`/api/admin/orders/${encodeURIComponent(id)}`);
+export const updateAdminOrderStatus = (id, status) => call(`/api/admin/orders/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) });

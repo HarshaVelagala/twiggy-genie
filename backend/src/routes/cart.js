@@ -1,0 +1,11 @@
+import { Router } from "express";
+import authenticate from "../middleware/authenticate.js";
+import { addCartItem, clearCart, getCart, removeCartItem, updateCartItem } from "../controllers/cart.js";
+const router = Router();
+router.use(authenticate);
+router.get("/", getCart);
+router.post("/items", addCartItem);
+router.patch("/items/:dishId", updateCartItem);
+router.delete("/items/:dishId", removeCartItem);
+router.delete("/", clearCart);
+export default router;
