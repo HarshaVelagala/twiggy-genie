@@ -1,8 +1,9 @@
 # Twiggy Genie
 
 Twiggy Genie is a monorepo for a food discovery and ordering application. The
-backend and frontend implement the current application. The MCP server package
-is a scaffold only: it does not currently expose a transport or tools.
+backend and frontend implement the customer application. The MCP package
+provides authenticated tools over stateless Streamable HTTP; see
+`mcp-server/README.md` for its scope and limitations.
 
 ## Project layout
 
@@ -10,11 +11,12 @@ is a scaffold only: it does not currently expose a transport or tools.
   authentication, customer and admin routes, and Gemini-backed recommendations.
 - `frontend/`: React/Vite application with restaurant discovery, cart, orders,
   profiles, recommendations, and admin pages.
-- `mcp-server/`: reserved package boundary; not currently usable as an MCP
-  server.
+- `mcp-server/`: official MCP SDK server exposing authenticated discovery,
+  cart, order preview, confirmation, and order status tools.
 - `dataset/`: restaurant, dish, and sample intent data. The application does
   not automatically import these files at startup.
-- `evaluations/`: evaluation scripts and reports are not implemented.
+- `evaluations/`: deterministic competition-style scenarios, runner, and
+  machine-readable/readable reports.
 
 ## Requirements and installation
 
@@ -31,8 +33,8 @@ npm install
 
 Copy each relevant `.env.example` to the corresponding app's `.env` file and
 fill in values locally. Do not commit environment files. The backend loads
-`backend/.env`; Vite reads `frontend/.env` at build/dev startup. The MCP example
-lists future settings, but the current MCP scaffold does not use them.
+`backend/.env`; Vite reads `frontend/.env` at build/dev startup. The MCP server
+loads `mcp-server/.env` and uses the existing backend JWT for each client.
 
 ## Environment variables
 
@@ -50,15 +52,21 @@ model. Optional cookie settings are `AUTH_COOKIE_SAME_SITE`,
 `AUTH_COOKIE_SECURE`, and `AUTH_COOKIE_DOMAIN`. Optional in-process rate-limit
 settings are `API_RATE_WINDOW_MS`, `API_RATE_MAX`, `AUTH_RATE_WINDOW_MS`,
 `AUTH_RATE_MAX`, `AI_RATE_WINDOW_MS`, and `AI_RATE_MAX`.
+`MCP_SERVER_URL` points directly to the MCP Streamable HTTP endpoint used by
+the authenticated Genie gateway. In combined local mode, use
+`http://127.0.0.1:3000/mcp`.
 
 `SEED_ALLOW_UPSERT` and `ADMIN_BOOTSTRAP_EMAIL` are operator-only settings
 described below. Do not set them as routine application configuration.
 
-### MCP (`mcp-server/.env.example`)
+### MCP standalone development (`mcp-server/.env`)
 
-The scaffold lists `PORT`, `BACKEND_API_URL`, and `MCP_AUTH_SECRET`, but the
-current MCP entry point does not read them because no MCP service is
-implemented.
+`BACKEND_API_URL` points to the backend origin; `PORT` sets the standalone MCP HTTP port.
+In production, `MCP_ALLOWED_HOSTS` must list exact accepted Host header values.
+`MCP_ALLOWED_ORIGINS` optionally lists exact Origin values. MCP users
+authenticate by sending their backend-issued JWT as a Bearer token; no separate
+MCP secret is configured. See `mcp-server/README.md` before exposing the
+endpoint.
 
 ### Frontend (`frontend/.env`)
 
@@ -77,10 +85,15 @@ npm run dev
 ```
 
 The backend defaults to port `3000`; Vite defaults to `5173`. Backend startup
-requires a working `MONGODB_URI`. You can also start either application with
-`npm run dev:backend` or `npm run dev:frontend`. `npm run dev:mcp` does not
-provide usable MCP functionality because the MCP scaffold exits without
-starting a service.
+requires a working `MONGODB_URI`. The backend mounts MCP at
+`http://127.0.0.1:3000/mcp`, so Genie shares one listener. You can also start
+either application with `npm run dev:backend` or `npm run dev:frontend`. The
+standalone MCP workflow remains available: set
+`MCP_SERVER_URL=http://localhost:3001/mcp` in `backend/.env`, set
+`BACKEND_API_URL=http://localhost:3000` in `mcp-server/.env`, then run
+`npm run dev:mcp`. MCP operations require a valid backend JWT. MCP tests use the official SDK
+client against a mocked backend; no hosted client or live database session has
+been verified.
 
 ## MongoDB Atlas
 
@@ -105,7 +118,10 @@ are `GET` and `PUT /api/users/profile`.
 The frontend requests cookie-only login. The backend sets a seven-day,
 HTTP-only auth cookie and a readable CSRF cookie. The frontend sends cookies
 with requests and echoes the CSRF cookie in `X-CSRF-Token` on state-changing
-requests. Cookie-authenticated writes also require an exact trusted `Origin`.
+requests. For cross-origin deployments where the frontend cannot read that
+cookie, authenticated session restoration returns the CSRF token for in-memory
+use; it does not return a JWT. Cookie-authenticated writes also require an
+exact trusted `Origin`.
 `POST /api/auth/logout` clears both cookies. Bearer JWTs remain supported for
 external clients. Production cookies always use `Secure`; cross-site frontend
 and API deployments may require `AUTH_COOKIE_SAME_SITE=none` and HTTPS. Browser
@@ -127,6 +143,24 @@ records and passes the resulting candidates to Gemini for explanations. Gemini
 cannot add dishes: returned IDs and explanation reasons are validated against
 those candidates. The data has no verified vegan field, so vegan compatibility
 is not claimed and vegan requests are withheld.
+
+## Stateful Genie ordering
+
+Signed-in customers can open `/genie`. The interface keeps the conversation and
+food constraints in browser session storage, while cart, menu, preview and
+confirmation actions call the implemented MCP tools over Streamable HTTP. The
+backend exposes an authenticated MCP gateway at `/api/genie/mcp`; it forwards
+the verified session token server-to-server, so the browser never receives a
+JWT. In combined mode the gateway targets the mounted
+`http://127.0.0.1:3000/mcp` handler in the same process. The standalone MCP
+development workflow remains available as described in Local development.
+
+Genie uses explicit intent handling and clarifies ambiguous selections. It
+preserves saved and conversational diet, allergen, spice, city, and total
+budget restrictions, and rechecks the full basket through the backend preview
+before confirmation. Users must approve a newly displayed complete preview;
+any subsequent edit clears that approval. Menu text is displayed as untrusted
+catalog content. Tool activity is shown in the chat; requests are not streamed.
 
 ## Admin access
 
@@ -152,13 +186,16 @@ npm run lint --workspace=@twiggy-genie/frontend
 npm run build
 ```
 
-The root test command runs workspaces that define a test script. The frontend
-has lint and build scripts; the backend and MCP packages currently have no lint
-or build scripts. The MCP package has no tests.
+The root test command runs workspace test scripts. The frontend has lint and
+build scripts; backend and MCP have no separate lint/build scripts. MCP tests
+exercise a local session with the official SDK client against a mocked
+backend.
 
 ## Render backend deployment
 
-The root `render.yaml` defines a persistent Node.js Web Service. In Render,
+The root `render.yaml` defines one persistent Node.js Web Service on Render's
+Free plan. The Express API and MCP endpoint share one Node process and listener.
+In Render,
 connect the repository and use the Blueprint so the monorepo root remains the
 working directory for the shared npm lockfile.
 
@@ -174,22 +211,29 @@ The Blueprint sets `NODE_ENV=production` and `TRUST_PROXY_HOPS=1`; verify the
 proxy-hop count against the deployed ingress path. Set these environment
 variable names in Render's environment settings:
 
-- Required: `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGINS`
-- Set by the Blueprint: `NODE_ENV`, `TRUST_PROXY_HOPS`
-- Optional: `GEMINI_API_KEY`, `GEMINI_MODEL`, `AUTH_COOKIE_SAME_SITE`,
-  `AUTH_COOKIE_DOMAIN`, and the rate-limit settings listed above
+- Required manual names: `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGINS`,
+  `MCP_ALLOWED_HOSTS`
+- Set by the Blueprint: `NODE_ENV`, `TRUST_PROXY_HOPS`,
+  `AUTH_COOKIE_SAME_SITE`, `BACKEND_API_URL`, `MCP_SERVER_URL`
+- Optional: `MCP_ALLOWED_ORIGINS`
+- Optional: `GEMINI_API_KEY`, `GEMINI_MODEL`, `AUTH_COOKIE_DOMAIN`, and the
+  rate-limit settings listed above
 - Supplied by Render: `PORT`
 
-`CORS_ORIGINS` must contain exact HTTPS frontend origins, without paths. For a
-frontend hosted on a separate site, configure `AUTH_COOKIE_SAME_SITE=none`;
-production sets `Secure` on cookies. Browser third-party-cookie restrictions
+`CORS_ORIGINS` must contain exact HTTPS frontend origins, without paths. The
+Blueprint sets `AUTH_COOKIE_SAME_SITE=none` for the Vercel/Render cross-site
+deployment; production sets `Secure` on cookies and leaves `AUTH_COOKIE_DOMAIN`
+unset for host-only cookies. Browser third-party-cookie restrictions
 may still affect cross-site sessions. MongoDB Atlas network access must allow
 the deployed Render service's outbound address or ranges. The cluster must
 support multi-document transactions because checkout uses them.
 
 Render checks `/health` for process availability. `/health/database` separately
-checks the MongoDB connection and can be used for dependency monitoring. No
-Render deployment was performed as part of preparing this repository.
+checks the MongoDB connection and can be used for dependency monitoring. MCP
+preview state remains in process memory and is lost on restart, requiring a
+fresh preview before confirmation. Render Free may sleep when idle and may
+restart; it does not provide an always-responsive availability guarantee.
+No Render deployment was performed as part of preparing this repository.
 
 ## Vercel frontend deployment
 
@@ -220,6 +264,10 @@ to use cookie-authenticated writes. Browser third-party-cookie restrictions
 may still affect cross-site sessions.
 
 Rate limits are in memory and per process, so multi-instance backend
-deployments need an edge or shared limiter.
-The MCP package is not implemented and should not be deployed as a usable
-service. The evaluation directory has no runner or report implementation.
+deployments need an edge or shared limiter. The MCP handler runs inside the
+backend process in the Render topology and uses the same service origin at
+`/mcp`. Order previews remain in memory, so one instance is required and a
+restart invalidates outstanding previews. OAuth onboarding for third-party MCP
+clients is not implemented. Competition-style evaluations run with
+`npm run evaluate` and write JSON/Markdown reports under
+`evaluations/reports/`.

@@ -172,6 +172,7 @@ describe("cookie authentication", () => {
       .set("Cookie", `${cookieNames.auth}=${bearerToken()}; ${cookieNames.csrf}=${csrf}`);
     expect(response.status).toBe(200);
     expect(response.body.user.id).toBe(userId);
+    expect(response.body.csrfToken).toBe(csrf);
   });
 
   it("rejects cookie-authenticated writes without matching CSRF and trusted Origin", async () => {

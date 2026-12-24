@@ -27,3 +27,12 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.swp
+
+# Local Vercel and database artifacts
+.vercel/
+*.sqlite
+*.sqlite3
+*.db
+*.bson
+dump/
+dumps/

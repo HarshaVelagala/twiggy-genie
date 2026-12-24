@@ -10,13 +10,18 @@ const apiBaseUrl = normalizeApiBaseUrl(
     (import.meta.env.DEV ? "http://localhost:3000" : ""),
 );
 const csrfCookieName = "twiggy_genie_csrf";
+let sessionCsrfToken = "";
 
 function readCsrfToken() {
-  if (typeof document === "undefined") return "";
+  if (typeof document === "undefined") return sessionCsrfToken;
   const cookie = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${csrfCookieName}=`));
-  if (!cookie) return "";
-  try { return decodeURIComponent(cookie.slice(csrfCookieName.length + 1)); } catch { return ""; }
+  if (cookie) {
+    try { return decodeURIComponent(cookie.slice(csrfCookieName.length + 1)); } catch { return ""; }
+  }
+  return sessionCsrfToken;
 }
+
+export function setSessionCsrfToken(token) { sessionCsrfToken = typeof token === "string" ? token : ""; }
 
 export async function apiRequest(path, options = {}) {
   const method = options.method ?? "GET";

@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import User from "../models/user.js";
 import { validateLogin, validateRegistration } from "../utils/requestValidation.js";
 import { cookieNames, getAuthCookieOptions, getCsrfCookieOptions } from "../config/security.js";
-import { hasCookie, validateCookieCsrf } from "../middleware/authenticate.js";
+import { getCsrfCookieToken, hasCookie, validateCookieCsrf } from "../middleware/authenticate.js";
 
 export function toSafeUser(user) {
   return {
@@ -107,7 +107,7 @@ export async function getCurrentUser(request, response, next) {
     if (!user) {
       return response.status(404).json({ error: "User not found" });
     }
-    return response.status(200).json({ user: toSafeUser(user) });
+    return response.status(200).json({ user: toSafeUser(user), csrfToken: getCsrfCookieToken(request) });
   } catch (error) {
     return next(error);
   }

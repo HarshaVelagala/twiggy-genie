@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import { createMcpRequestHandler } from "../../mcp-server/src/server.js";
 import { apiRateLimit } from "./middleware/rateLimit.js";
 import { getTrustedOrigins } from "./config/security.js";
 import healthRoutes from "./routes/health.js";
@@ -11,8 +12,15 @@ import aiRoutes from "./routes/ai.js";
 import cartRoutes from "./routes/cart.js";
 import orderRoutes from "./routes/orders.js";
 import adminRoutes from "./routes/admin.js";
+import genieRoutes from "./routes/genie.js";
 
 const app = express();
+const port = Number(process.env.PORT ?? 3000);
+const backendUrl = process.env.BACKEND_API_URL ?? `http://127.0.0.1:${port}`;
+const mcpAllowedHosts = (process.env.MCP_ALLOWED_HOSTS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+const mcpAllowedOrigins = (process.env.MCP_ALLOWED_ORIGINS ?? process.env.CORS_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+const mcpHandler = createMcpRequestHandler({ backendUrl, allowedHosts: mcpAllowedHosts, allowedOrigins: mcpAllowedOrigins });
+export const closeMcpTransports = () => mcpHandler.closeTransports();
 
 app.use(cors({
   origin(origin, callback) {
@@ -25,7 +33,7 @@ app.use(cors({
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-CSRF-Token", "X-Twiggy-Auth-Transport"],
+  allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-CSRF-Token", "X-Twiggy-Auth-Transport", "MCP-Protocol-Version", "X-Checkout-Preview", "X-Checkout-Confirmed"],
 }));
 app.use((_request, response, next) => {
   response.set({
@@ -37,6 +45,8 @@ app.use((_request, response, next) => {
   });
   next();
 });
+// Keep MCP's larger protocol payload limit isolated from the 64 KiB API limit.
+app.use("/mcp", mcpHandler);
 app.use(express.json({ limit: "64kb" }));
 app.use("/api", apiRateLimit);
 
@@ -53,6 +63,7 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/cart", cartRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/genie", genieRoutes);
 
 app.use((error, _request, response, _next) => {
   if (error instanceof SyntaxError && "body" in error) {

@@ -39,6 +39,17 @@ describe("API security middleware", () => {
     expect(allowedHeaders).toContain("content-type");
     expect(allowedHeaders).toContain("x-csrf-token");
   });
+  it("allows checkout preview and confirmation headers on a trusted-origin preflight", async () => {
+    vi.stubEnv("CORS_ORIGINS", "https://shop.example.test");
+    const response = await request(app).options("/api/orders")
+      .set("Origin", "https://shop.example.test")
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "content-type,x-checkout-preview,x-checkout-confirmed");
+    expect(response.status).toBe(204);
+    const allowedHeaders = response.headers["access-control-allow-headers"].toLowerCase();
+    expect(allowedHeaders).toContain("x-checkout-preview");
+    expect(allowedHeaders).toContain("x-checkout-confirmed");
+  });
   it("includes credentialed CORS headers on unauthenticated API errors", async () => {
     vi.stubEnv("CORS_ORIGINS", "http://localhost:5187");
     const response = await request(app).get("/api/auth/me").set("Origin", "http://localhost:5187");

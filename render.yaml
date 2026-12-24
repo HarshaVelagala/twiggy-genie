@@ -2,6 +2,7 @@ services:
   - type: web
     name: twiggy-genie-backend
     runtime: node
+    plan: free
     buildCommand: npm ci
     startCommand: npm run start --workspace=@twiggy-genie/backend
     healthCheckPath: /health
@@ -15,4 +16,12 @@ services:
       - key: JWT_SECRET
         sync: false
       - key: CORS_ORIGINS
+        sync: false
+      - key: AUTH_COOKIE_SAME_SITE
+        value: none
+      - key: BACKEND_API_URL
+        value: http://127.0.0.1:10000
+      - key: MCP_SERVER_URL
+        value: http://127.0.0.1:10000/mcp
+      - key: MCP_ALLOWED_HOSTS
         sync: false

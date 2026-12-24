@@ -8,6 +8,7 @@ import {
   getMongoConnectionErrorCodes,
 } from "./config/database.js";
 import { getAuthCookieOptions, getTrustedOrigins } from "./config/security.js";
+import { closeServiceResources } from "./services/shutdown.js";
 
 const backendEnvPath = resolve(dirname(fileURLToPath(import.meta.url)), "../.env");
 dotenv.config({ path: backendEnvPath });
@@ -51,6 +52,9 @@ function validateProductionEnvironment() {
   if (trustedOrigins.some((origin) => new URL(origin).protocol !== "https:")) {
     throw configurationError("CORS_ORIGINS entries must use HTTPS in production");
   }
+  if (process.env.AUTH_COOKIE_SAME_SITE?.toLowerCase() !== "none") {
+    throw configurationError("AUTH_COOKIE_SAME_SITE=none is required for the cross-site Vercel frontend");
+  }
 }
 
 function getPort() {
@@ -65,10 +69,39 @@ let server;
 let shuttingDown = false;
 let databaseConnected = false;
 
-function shutdown(signal) {
+function validateCombinedServiceConfiguration(port) {
+  const production = process.env.NODE_ENV === "production";
+  const defaultBackendUrl = `http://127.0.0.1:${port}`;
+  const backendUrl = process.env.BACKEND_API_URL?.trim() || (production ? "" : defaultBackendUrl);
+  const mcpUrl = process.env.MCP_SERVER_URL?.trim() || (production ? "" : `${backendUrl || defaultBackendUrl}/mcp`);
+  if (!backendUrl) throw configurationError("BACKEND_API_URL is required when NODE_ENV=production");
+  if (!mcpUrl) throw configurationError("MCP_SERVER_URL is required when NODE_ENV=production");
+
+  let backend;
+  let mcp;
+  try { backend = new URL(backendUrl); } catch { throw configurationError("BACKEND_API_URL must be a valid backend origin"); }
+  try { mcp = new URL(mcpUrl); } catch { throw configurationError("MCP_SERVER_URL must point to the mounted /mcp endpoint"); }
+  if (!["http:", "https:"].includes(backend.protocol) || backend.origin !== backendUrl || backend.pathname !== "/" || backend.search || backend.hash || backend.username || backend.password) {
+    throw configurationError("BACKEND_API_URL must be an HTTP(S) origin without credentials, path, query, or fragment");
+  }
+  if (!["http:", "https:"].includes(mcp.protocol) || mcp.pathname !== "/mcp" || mcp.search || mcp.hash || mcp.username || mcp.password) {
+    throw configurationError("MCP_SERVER_URL must point directly to /mcp without credentials, query, or fragment");
+  }
+  if (production && mcp.origin !== backend.origin) throw configurationError("MCP_SERVER_URL and BACKEND_API_URL must use the same service origin in production");
+
+  const allowedHosts = (process.env.MCP_ALLOWED_HOSTS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+  if (production && allowedHosts.length === 0) throw configurationError("MCP_ALLOWED_HOSTS is required in production");
+  if (production && !allowedHosts.includes(mcp.host)) {
+    throw configurationError("MCP_ALLOWED_HOSTS must include the MCP_SERVER_URL host");
+  }
+  process.env.BACKEND_API_URL = backend.origin;
+  process.env.MCP_SERVER_URL = mcp.toString();
+}
+
+async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.info(`Backend received ${signal}; closing the HTTP server`);
+  console.info(`Combined service received ${signal}; closing MCP transports, HTTP server, and MongoDB`);
 
   const forceExitTimer = setTimeout(() => {
     console.error("Graceful shutdown timed out");
@@ -76,20 +109,19 @@ function shutdown(signal) {
   }, 10_000);
   forceExitTimer.unref();
 
-  server.close(async (closeError) => {
-    clearTimeout(forceExitTimer);
-    if (closeError) {
-      console.error(`HTTP server shutdown failed: ${closeError.name ?? "Error"}`);
-      process.exitCode = 1;
-    }
-    try {
-      await mongoose.disconnect();
-      console.info("MongoDB connection closed");
-    } catch (error) {
-      console.error(`MongoDB shutdown failed: ${error?.name ?? "Error"}`);
-      process.exitCode = 1;
-    }
-  });
+  try {
+    const { closeMcpTransports } = await import("./app.js");
+    await closeServiceResources({
+      closeMcpTransports,
+      server,
+      disconnectDatabase: () => mongoose.disconnect(),
+    });
+    console.info("MongoDB connection closed");
+  } catch (error) {
+    console.error(`Service shutdown failed: ${error?.name ?? "Error"}`);
+    process.exitCode = 1;
+  }
+  clearTimeout(forceExitTimer);
 }
 
 try {
@@ -99,6 +131,7 @@ try {
     throw configurationError("TRUST_PROXY_HOPS must be a non-negative integer");
   }
   const port = getPort();
+  validateCombinedServiceConfiguration(port);
   const { default: app } = await import("./app.js");
   app.set("trust proxy", trustProxyHops);
 
@@ -118,7 +151,7 @@ try {
     process.exitCode = 1;
     shutdown("server error");
   });
-  console.info(`Twiggy Genie backend listening on 0.0.0.0:${port}`);
+  console.info(`Twiggy Genie combined backend and MCP service listening on 0.0.0.0:${port}`);
 
   process.once("SIGTERM", () => shutdown("SIGTERM"));
   process.once("SIGINT", () => shutdown("SIGINT"));

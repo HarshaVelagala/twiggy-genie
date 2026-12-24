@@ -9,6 +9,7 @@ import RestaurantsPage from "./pages/RestaurantsPage.jsx";
 import RestaurantDetailsPage from "./pages/RestaurantDetailsPage.jsx";
 import RestaurantMenuPage from "./pages/RestaurantMenuPage.jsx";
 import AIRecommendationsPage from "./pages/AIRecommendationsPage.jsx";
+import GeniePage from "./pages/GeniePage.jsx";
 import { CartProvider, useCart } from "./context/CartContext.jsx";
 import CartPage from "./pages/CartPage.jsx";
 import OrdersPage from "./pages/OrdersPage.jsx";
@@ -26,13 +27,14 @@ function Navigation() {
   const [logoutError, setLogoutError] = useState("");
   return (
     <header className="border-b border-slate-200 bg-white">
-      <nav className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+      <nav className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
         <Link className="text-lg font-bold text-emerald-800" to="/">Twiggy Genie</Link>
-        <div className="flex items-center gap-4 text-sm">
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 text-xs sm:gap-4 sm:text-sm">
           <Link className="text-slate-700 hover:text-emerald-800" to="/">Discover</Link>
           {user ? (
             <>
               <Link className="text-slate-700 hover:text-emerald-800" to="/recommendations">AI picks</Link>
+              <Link className="font-semibold text-emerald-800 hover:text-emerald-900" to="/genie">Genie</Link>
               <Link className="text-slate-700 hover:text-emerald-800" to="/profile">Profile</Link>
               <Link className="text-slate-700 hover:text-emerald-800" to="/cart">Cart ({cart.count})</Link>
               <Link className="text-slate-700 hover:text-emerald-800" to="/orders">My orders</Link>
@@ -71,6 +73,7 @@ function AppRoutes() {
               </ProtectedRoute>
             }
           />
+          <Route path="/genie" element={<ProtectedRoute><GeniePage /></ProtectedRoute>} />
           <Route
             path="/profile"
             element={
@@ -97,11 +100,11 @@ function AppRoutes() {
 function App() {
   return (
     <AuthProvider>
-      <CartProvider>
-        <BrowserRouter>
+      <BrowserRouter>
+        <CartProvider>
           <AppRoutes />
-        </BrowserRouter>
-      </CartProvider>
+        </CartProvider>
+      </BrowserRouter>
     </AuthProvider>
   );
 }

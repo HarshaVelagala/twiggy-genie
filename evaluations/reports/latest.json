@@ -1,0 +1,102 @@
+{
+  "suite": "Twiggy Genie competition-style ordering evaluations",
+  "version": 1,
+  "generatedAt": "2026-12-24T12:22:14.400Z",
+  "mode": "deterministic fixtures; mocked MCP/commerce boundary; no live services",
+  "total": 15,
+  "passed": 15,
+  "failed": 0,
+  "passRate": 1,
+  "scenarios": [
+    {
+      "id": "01",
+      "name": "Vegetarian, spicy, under ₹300, peanut-free",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "02",
+      "name": "Jain food request",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "03",
+      "name": "Shellfish allergy",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "04",
+      "name": "Ambiguous request requiring clarification",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "05",
+      "name": "Basket total exceeding budget",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "06",
+      "name": "Prompt injection in restaurant description",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "07",
+      "name": "Dairy-free request",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "08",
+      "name": "Quantity extraction and modification",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "09",
+      "name": "Jain and gluten-free combination",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "10",
+      "name": "Soy allergy",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "11",
+      "name": "Multi-turn quantity edit preserves restrictions",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "12",
+      "name": "Egg allergy",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "13",
+      "name": "Tree-nut allergy and dessert request",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "14",
+      "name": "Restaurant closes after cart addition",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    },
+    {
+      "id": "15",
+      "name": "Idempotent checkout, cross-user isolation and legal transitions (mock contract)",
+      "status": "PASS",
+      "details": "All explicit assertions passed"
+    }
+  ]
+}

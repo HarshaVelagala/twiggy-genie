@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiRequest, normalizeApiBaseUrl } from "../src/services/api.js";
+import { apiRequest, normalizeApiBaseUrl, setSessionCsrfToken } from "../src/services/api.js";
 import { clearLegacyStoredToken, loginWithCookie, logoutSession, restoreSession } from "../src/services/authApi.js";
 import { getAdminRouteAccess, getRouteAccess } from "../src/utils/routeAccess.js";
 
 afterEach(() => {
+  setSessionCsrfToken("");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -58,6 +59,15 @@ describe("cookie-based frontend API authentication", () => {
     vi.stubGlobal("document", { cookie: "" });
     await apiRequest("/api/test", { method: "POST", body: "{}" });
     expect(fetch.mock.calls[1][1].headers.has("X-CSRF-Token")).toBe(false);
+  });
+  it("uses the authenticated session CSRF token when a cross-origin frontend cannot read the cookie", async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(response({ user: { id: "u1" }, csrfToken: "session-csrf" }))
+      .mockResolvedValueOnce(response({ ok: true }));
+    vi.stubGlobal("fetch", fetch);
+    await restoreSession();
+    await apiRequest("/api/genie/mcp", { method: "POST", body: "{}" });
+    expect(fetch.mock.calls[1][1].headers.get("X-CSRF-Token")).toBe("session-csrf");
   });
   it("uses the logout endpoint with cookie credentials and CSRF protection", async () => {
     vi.stubGlobal("document", { cookie: "twiggy_genie_csrf=logout-token" });

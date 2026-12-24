@@ -7,6 +7,7 @@ function readCookie(request, name) {
   if (matches.length !== 1) return null;
   try { return decodeURIComponent(matches[0].slice(name.length + 1)); } catch { return null; }
 }
+export function getCsrfCookieToken(request) { return readCookie(request, cookieNames.csrf); }
 export function hasCookie(request, name) {
   return (request.headers.cookie ?? "").split(";").some((part) => part.trim().startsWith(`${name}=`));
 }
@@ -48,6 +49,7 @@ export default function authenticate(request, response, next) {
       return response.status(401).json({ error: "Invalid or expired token" });
     }
     request.userId = payload.sub;
+    request.authToken = authToken;
     if (request.authMethod === "cookie" && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
       const csrfError = validateCookieCsrf(request);
       if (csrfError) return response.status(403).json({ error: csrfError });
