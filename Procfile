@@ -1,0 +1,1 @@
+web: npm run start --workspace=@twiggy-genie/backend
