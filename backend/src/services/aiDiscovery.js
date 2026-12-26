@@ -123,6 +123,41 @@ function getEffectiveBudget(intent, user, message) {
   return budgets.length ? Math.min(...budgets) : null;
 }
 
+function sameCity(left, right) {
+  return (
+    typeof left === "string" &&
+    typeof right === "string" &&
+    left.trim().toLocaleLowerCase() === right.trim().toLocaleLowerCase()
+  );
+}
+
+function cityIsExplicitlyMentioned(city, message) {
+  return (
+    typeof city === "string" &&
+    city.trim().length > 0 &&
+    new RegExp(`\\b${escapeRegex(city.trim())}\\b`, "i").test(message)
+  );
+}
+
+function isSafeDish(dish, { restaurantsById, city, allowedDietTypes, jainFriendlyOnly, maxPrice, spicePreference, allergens }) {
+  const restaurant = restaurantsById.get(dish.restaurant_id);
+  if (!restaurant || restaurant.is_open !== true || (city && !sameCity(restaurant.city, city))) {
+    return false;
+  }
+  if (!allowedDietTypes.includes(dish.veg_type)) return false;
+  if (jainFriendlyOnly && dish.jain_friendly !== true) return false;
+  if (maxPrice !== null && (typeof dish.price !== "number" || dish.price > maxPrice)) return false;
+  if (spicePreference === "mild" && dish.spice_level > 2) return false;
+  if (spicePreference === "medium" && (dish.spice_level < 2 || dish.spice_level > 3)) return false;
+  if (spicePreference === "spicy" && dish.spice_level < 4) return false;
+  if (allergens.length > 0) {
+    if (!Array.isArray(dish.allergens)) return false;
+    const normalizedDishAllergens = dish.allergens.map(normalizeAllergen);
+    if (normalizedDishAllergens.some((allergen) => allergen === null || allergens.includes(allergen))) return false;
+  }
+  return true;
+}
+
 function emptyResult(message, filters = {}) {
   return { recommendations: [], message, appliedFilters: filters };
 }
@@ -204,11 +239,20 @@ export async function recommendDishes({ message, user }) {
     );
   }
 
-  const city = intent.city ?? user.city ?? null;
+  const profileCity = typeof user.city === "string" ? user.city.trim() : "";
+  const requestedCity = intent.city?.trim() || null;
+  const explicitlyRequestedCity = cityIsExplicitlyMentioned(requestedCity, message)
+    ? requestedCity
+    : null;
+  const city = profileCity || explicitlyRequestedCity;
+  const cityConflict = Boolean(
+    profileCity && explicitlyRequestedCity && !sameCity(profileCity, explicitlyRequestedCity),
+  );
   const cuisine = intent.cuisine ?? null;
   const maxPrice = getEffectiveBudget(intent, user, message);
   const appliedFilters = {
     city,
+    requestedCity: explicitlyRequestedCity,
     cuisine,
     allowedDietTypes: diet.allowedTypes,
     jainFriendlyOnly: diet.jainFriendlyOnly,
@@ -216,6 +260,13 @@ export async function recommendDishes({ message, user }) {
     spicePreference: intent.spicePreference,
     excludedAllergens: allergens,
   };
+
+  if (cityConflict) {
+    return emptyResult(
+      `Your request for ${explicitlyRequestedCity} conflicts with your saved city preference of ${profileCity}.`,
+      appliedFilters,
+    );
+  }
 
   const restaurantFilter = { is_open: true };
   if (city) {
@@ -256,20 +307,31 @@ export async function recommendDishes({ message, user }) {
     ];
   }
 
-  const dishes = await Dish.find(dishFilter)
+  const restaurantsById = new Map(
+    restaurants.map((restaurant) => [restaurant.id, restaurant]),
+  );
+  const queriedDishes = await Dish.find(dishFilter)
     .select(
       "id restaurant_id name veg_type jain_friendly spice_level allergens price prep_minutes rating",
     )
     .sort({ rating: -1, id: 1 })
     .limit(12)
     .lean();
+  const dishes = queriedDishes.filter((dish) =>
+    isSafeDish(dish, {
+      restaurantsById,
+      city,
+      allowedDietTypes: diet.allowedTypes,
+      jainFriendlyOnly: diet.jainFriendlyOnly,
+      maxPrice,
+      spicePreference: intent.spicePreference,
+      allergens,
+    }),
+  );
   if (dishes.length === 0) {
     return emptyResult("No open dishes match those preferences.", appliedFilters);
   }
 
-  const restaurantsById = new Map(
-    restaurants.map((restaurant) => [restaurant.id, restaurant]),
-  );
   const candidates = dishes.map((dish) => {
     const restaurant = restaurantsById.get(dish.restaurant_id);
     const availableReasons = ["diet", "rating"];

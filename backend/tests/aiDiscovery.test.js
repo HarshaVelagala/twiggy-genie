@@ -193,6 +193,69 @@ describe("recommendDishes", () => {
     );
   });
 
+  it("keeps the authenticated profile city when Gemini invents another city", async () => {
+    setDatabase();
+    parseFoodRequest.mockResolvedValue({ ...intent, city: "Bengaluru" });
+
+    const result = await recommendDishes({
+      message: "Find vegetarian food under ₹500",
+      user: makeUser({ city: "hyderabad", supportedDiet: "veg", allergens: ["Peanuts"] }),
+    });
+
+    expect(Restaurant.find).toHaveBeenCalledWith({
+      is_open: true,
+      city: /^hyderabad$/i,
+    });
+    expect(result.appliedFilters).toMatchObject({ city: "hyderabad", requestedCity: null });
+    expect(result.recommendations.every(({ restaurant }) => restaurant.city.toLowerCase() === "hyderabad")).toBe(true);
+  });
+
+  it("does not let an explicitly requested city override a different saved profile city", async () => {
+    setDatabase();
+    parseFoodRequest.mockResolvedValue({ ...intent, city: "Bengaluru" });
+
+    const result = await recommendDishes({
+      message: "Find vegetarian food in Bengaluru under ₹500",
+      user: makeUser({ city: "Hyderabad", supportedDiet: "veg" }),
+    });
+
+    expect(result.recommendations).toEqual([]);
+    expect(result.message).toContain("conflicts with your saved city preference");
+    expect(result.appliedFilters).toMatchObject({ city: "Hyderabad", requestedCity: "Bengaluru" });
+    expect(Restaurant.find).not.toHaveBeenCalled();
+    expect(Dish.find).not.toHaveBeenCalled();
+  });
+
+  it("rechecks city, vegetarian, budget, and peanut safety before returning dishes", async () => {
+    const bengaluruRestaurant = { ...openRestaurant, id: "R002", city: "Bengaluru" };
+    const safe = { ...matchingDish, id: "D_SAFE", restaurant_id: "R001", name: "Veg bowl", veg_type: "veg", allergens: ["dairy"], price: 500 };
+    const unsafeDishes = [
+      { ...safe, id: "D_PEANUT", allergens: ["Peanuts"] },
+      { ...safe, id: "D_MISSING", allergens: undefined },
+      { ...safe, id: "D_UNKNOWN", allergens: ["mystery ingredient"] },
+      { ...safe, id: "D_OVER_BUDGET", price: 501 },
+      { ...safe, id: "D_NONVEG", veg_type: "nonveg" },
+      { ...safe, id: "D_OTHER_CITY", restaurant_id: "R002" },
+    ];
+    setDatabase([openRestaurant, bengaluruRestaurant], [safe, ...unsafeDishes]);
+    parseFoodRequest.mockResolvedValue({ ...intent, diet: "veg", budget: 500 });
+
+    const result = await recommendDishes({
+      message: "Find vegetarian food under ₹500",
+      user: makeUser({ city: "Hyderabad", supportedDiet: "veg", allergens: ["Peanuts"] }),
+    });
+
+    expect(result.recommendations.map(({ dish }) => dish.id)).toEqual(["D_SAFE"]);
+    expect(result.recommendations.every(({ restaurant }) => restaurant.city === "Hyderabad")).toBe(true);
+    expect(result.recommendations.every(({ dish }) => dish.veg_type === "veg" && dish.price <= 500)).toBe(true);
+    expect(result.appliedFilters).toMatchObject({ city: "Hyderabad", maxPrice: 500, allowedDietTypes: ["veg"], excludedAllergens: ["peanut"] });
+    expect(Dish.find).toHaveBeenCalledWith(expect.objectContaining({
+      veg_type: { $in: ["veg"] },
+      price: { $lte: 500 },
+      allergens: { $type: "array", $nin: ["peanut"] },
+    }));
+  });
+
   it("restricts vegetarian profiles to veg dishes", async () => {
     const { dishQuery } = setDatabase();
     parseFoodRequest.mockResolvedValue(intent);
