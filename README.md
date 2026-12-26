@@ -49,15 +49,20 @@ reverse-proxy hop count (use `0` when no proxy is in front of Express).
 
 `GEMINI_API_KEY` enables recommendations; `GEMINI_MODEL` optionally selects a
 model. Optional cookie settings are `AUTH_COOKIE_SAME_SITE`,
-`AUTH_COOKIE_SECURE`, and `AUTH_COOKIE_DOMAIN`. Optional in-process rate-limit
-settings are `API_RATE_WINDOW_MS`, `API_RATE_MAX`, `AUTH_RATE_WINDOW_MS`,
-`AUTH_RATE_MAX`, `AI_RATE_WINDOW_MS`, and `AI_RATE_MAX`.
+`AUTH_COOKIE_SECURE`, and `AUTH_COOKIE_DOMAIN`. Optional rate-limit settings
+are `API_RATE_WINDOW_MS`, `API_RATE_MAX`, `AUTH_RATE_WINDOW_MS`,
+`AUTH_RATE_MAX`, `AI_RATE_WINDOW_MS`, and `AI_RATE_MAX`. The standalone and
+Render server use in-process counters; Vercel uses shared Upstash counters.
 `MCP_SERVER_URL` points directly to the MCP Streamable HTTP endpoint used by
 the authenticated Genie gateway. In combined local mode, use
 `http://127.0.0.1:3000/mcp`.
 
 `SEED_ALLOW_UPSERT` and `ADMIN_BOOTSTRAP_EMAIL` are operator-only settings
 described below. Do not set them as routine application configuration.
+
+Vercel backend deployments also require `UPSTASH_REDIS_REST_URL` and
+`UPSTASH_REDIS_REST_TOKEN` for shared API, authentication, and AI rate limits.
+Keep both values in the Vercel backend project's encrypted environment settings.
 
 ### MCP standalone development (`mcp-server/.env`)
 
@@ -235,9 +240,13 @@ fresh preview before confirmation. Render Free may sleep when idle and may
 restart; it does not provide an always-responsive availability guarantee.
 No Render deployment was performed as part of preparing this repository.
 
-## Vercel frontend deployment
+## Vercel deployment
 
-Create a separate Vercel project for this repository and set:
+Create two Vercel projects from this repository. Keep the projects on custom
+hostnames under the same parent domain (for example, `app.example.com` and
+`api.example.com`) so credentialed browser requests remain same-site.
+
+For the frontend project, set:
 
 - **Root Directory:** `frontend` (keep “Include files outside the Root
   Directory” enabled so the root npm workspace lockfile is available)
@@ -246,28 +255,53 @@ Create a separate Vercel project for this repository and set:
 - **Output Directory:** `dist`
 - **Install Command:** configured by `frontend/vercel.json` to install only
   the frontend workspace using the monorepo root lockfile
-- **Environment Variable:** `VITE_API_BASE_URL`
+- **Environment Variable:** `VITE_API_BASE_URL` set to the backend origin, with
+  no `/api` suffix.
 
-Set `VITE_API_BASE_URL` in Vercel’s Production environment to the Render
-backend origin, replacing the placeholder
-`https://<your-render-service>.onrender.com` with the actual Render service
-URL. Do not append `/api`; the frontend adds API route paths itself. A trailing
-`/api` is also normalized away. Set Preview separately if preview builds should
-call a backend, and use a backend origin whose CORS allowlist includes each
-preview origin.
+For the backend project, set **Root Directory** to `backend` and enable
+**Include files outside the Root Directory** so the MCP workspace import and
+root workspace lockfile are available. `backend/vercel.json` installs the
+backend and MCP workspaces from that lockfile. Vercel detects the exported
+Express app in `src/app.js` and runs it as a Node.js Function; do not use
+`src/server.js` as the Function entry point.
 
-The frontend keeps cookie credentials and CSRF headers on API calls. Since
-Vercel and Render deployments commonly use different sites, configure the
-backend with `AUTH_COOKIE_SAME_SITE=none`, HTTPS, and the exact Vercel origin in
-`CORS_ORIGINS`. Preview origins must also be explicitly allowed by the backend
-to use cookie-authenticated writes. Browser third-party-cookie restrictions
-may still affect cross-site sessions.
+Set these backend project variables in Production and in Preview if preview
+deployments should use the API:
 
-Rate limits are in memory and per process, so multi-instance backend
-deployments need an edge or shared limiter. The MCP handler runs inside the
-backend process in the Render topology and uses the same service origin at
-`/mcp`. Order previews remain in memory, so one instance is required and a
-restart invalidates outstanding previews. OAuth onboarding for third-party MCP
-clients is not implemented. Competition-style evaluations run with
-`npm run evaluate` and write JSON/Markdown reports under
+- Required secrets/settings: `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGINS`,
+  `BACKEND_API_URL`, `MCP_SERVER_URL`, `MCP_ALLOWED_HOSTS`,
+  `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN`.
+- Set `NODE_ENV=production`, `AUTH_COOKIE_SAME_SITE=none`, and
+  `TRUST_PROXY_HOPS=1`.
+- Optional: `MCP_ALLOWED_ORIGINS`, `GEMINI_API_KEY`, `GEMINI_MODEL`, and the
+  existing rate-limit window and maximum settings.
+
+`BACKEND_API_URL` is the backend origin. `MCP_SERVER_URL` must be that same
+origin followed by `/mcp`. `MCP_ALLOWED_HOSTS` must contain the backend host,
+including its port only if one is present. `CORS_ORIGINS` must list the exact
+HTTPS frontend origin(s), without paths. Keep `AUTH_COOKIE_DOMAIN` unset for
+host-only cookies. Configure `VITE_API_BASE_URL` on the frontend project to
+the same backend origin.
+
+The Function connects to Atlas on database-backed requests and reuses its
+Mongoose connection while warm. Use a transaction-capable Atlas cluster. Vercel
+Hobby does not provide fixed outbound IPs; do not use a broad Atlas IP rule if
+the Atlas network allowlist is part of your security boundary. Vercel Static
+IPs are a paid Pro/Enterprise feature; configure Atlas with those egress IPs
+when using IP allowlisting.
+
+Vercel rate limits use atomic fixed-window counters in Upstash Redis, shared
+across Function instances. If Upstash is unavailable, API requests fail closed
+with `503` instead of silently dropping rate protection. Local development and
+the persistent Render startup continue to use the existing per-process limiter.
+
+The MCP endpoint remains stateless and handles each Streamable HTTP request in
+one Function invocation. The `/api/genie/mcp` gateway and tool calls make
+additional authenticated requests to the backend, so MCP usage can consume
+more than one Function invocation per browser action. Checkout previews remain
+client-held fingerprints and confirmation still rechecks the complete basket
+inside the MongoDB transaction; a restart does not remove a database-backed
+order or bypass the fresh-preview confirmation requirement. OAuth onboarding
+for third-party MCP clients is not implemented. Competition-style evaluations
+run with `npm run evaluate` and write JSON/Markdown reports under
 `evaluations/reports/`.

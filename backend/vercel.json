@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci --prefix .. --workspace=@twiggy-genie/backend --workspace=@twiggy-genie/mcp-server --include-workspace-root=false"
+}

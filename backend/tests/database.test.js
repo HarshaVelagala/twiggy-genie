@@ -101,7 +101,10 @@ describe("classifyMongoConnectionError", () => {
     const connect = vi.spyOn(mongoose, "connect").mockResolvedValue(mongoose);
 
     try {
-      await connectToDatabase();
+      const connections = await Promise.all([connectToDatabase(), connectToDatabase()]);
+      expect(connections[0]).toBe(mongoose.connection);
+      expect(connections[1]).toBe(mongoose.connection);
+      expect(connect).toHaveBeenCalledOnce();
       expect(connect).toHaveBeenCalledWith(uri);
     } finally {
       connect.mockRestore();

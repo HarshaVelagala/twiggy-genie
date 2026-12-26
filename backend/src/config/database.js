@@ -1,5 +1,11 @@
 import mongoose from "mongoose";
 
+let connectionPromise;
+
+mongoose.connection.on("disconnected", () => {
+  connectionPromise = undefined;
+});
+
 const authenticationCodes = new Set([18, "18", "AuthenticationFailed"]);
 const dnsCodes = new Set([
   "EBADNAME",
@@ -176,10 +182,12 @@ export async function connectToDatabase(uri = process.env.MONGODB_URI) {
     throw new Error("MONGODB_URI is not configured");
   }
 
-  try {
-    await mongoose.connect(uri);
-    return mongoose.connection;
-  } catch (error) {
+  if (mongoose.connection.readyState === 1) return mongoose.connection;
+  if (connectionPromise) return connectionPromise;
+
+  connectionPromise = mongoose.connect(uri).then(() => mongoose.connection).catch((error) => {
+    connectionPromise = undefined;
     throw new Error("Unable to connect to MongoDB", { cause: error });
-  }
+  });
+  return connectionPromise;
 }

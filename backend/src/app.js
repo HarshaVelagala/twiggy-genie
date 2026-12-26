@@ -1,8 +1,10 @@
 import express from "express";
 import cors from "cors";
 import { createMcpRequestHandler } from "../../mcp-server/src/server.js";
+import { connectToDatabase } from "./config/database.js";
 import { apiRateLimit } from "./middleware/rateLimit.js";
 import { getTrustedOrigins } from "./config/security.js";
+import { configureVercelRuntime } from "./config/vercel.js";
 import healthRoutes from "./routes/health.js";
 import authRoutes from "./routes/auth.js";
 import userRoutes from "./routes/users.js";
@@ -15,6 +17,7 @@ import adminRoutes from "./routes/admin.js";
 import genieRoutes from "./routes/genie.js";
 
 const app = express();
+configureVercelRuntime(app);
 const port = Number(process.env.PORT ?? 3000);
 const backendUrl = process.env.BACKEND_API_URL ?? `http://127.0.0.1:${port}`;
 const mcpAllowedHosts = (process.env.MCP_ALLOWED_HOSTS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
@@ -45,10 +48,19 @@ app.use((_request, response, next) => {
   });
   next();
 });
+app.use("/api", apiRateLimit);
+app.use(async (request, response, next) => {
+  if (process.env.VERCEL !== "1" || (request.method === "GET" && request.path === "/health")) return next();
+  try {
+    await connectToDatabase();
+    return next();
+  } catch {
+    return response.status(503).json({ error: "Database service is temporarily unavailable" });
+  }
+});
 // Keep MCP's larger protocol payload limit isolated from the 64 KiB API limit.
 app.use("/mcp", mcpHandler);
 app.use(express.json({ limit: "64kb" }));
-app.use("/api", apiRateLimit);
 
 app.get("/health", (_request, response) => {
   response.status(200).json({ status: "ok" });
