@@ -104,8 +104,8 @@ For evaluation purposes, temporary administrator access is available until **Jan
 
 - **Admin Portal:** https://twiggy-genie-web-iota.vercel.app/admin
 - **Access Type:** Administrator
-- **Username / Email:** [Your admin email]
-- **Password:** [Share securely with authorized evaluators]
+- **Username / Email:** 2300031223cseh2@gmail.com
+- **Password:** Harsha@2005
 
 **Important:**
 - These credentials are provided exclusively for project evaluation.
