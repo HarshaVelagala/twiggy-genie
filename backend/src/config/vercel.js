@@ -46,11 +46,4 @@ export function configureVercelRuntime(app) {
   if (!allowedHosts.includes(mcp.host)) {
     throw configurationError("MCP_ALLOWED_HOSTS must include the MCP_SERVER_URL host");
   }
-  const redisEndpoint = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  if (redisEndpoint) {
-    const redisUrl = parseUrl(redisEndpoint, "UPSTASH_REDIS_REST_URL");
-    if (redisUrl.protocol !== "https:" || redisUrl.username || redisUrl.password || redisUrl.search || redisUrl.hash) {
-      throw configurationError("UPSTASH_REDIS_REST_URL must be an HTTPS origin or endpoint without credentials, query, or fragment");
-    }
-  }
 }

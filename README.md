@@ -52,17 +52,13 @@ model. Optional cookie settings are `AUTH_COOKIE_SAME_SITE`,
 `AUTH_COOKIE_SECURE`, and `AUTH_COOKIE_DOMAIN`. Optional rate-limit settings
 are `API_RATE_WINDOW_MS`, `API_RATE_MAX`, `AUTH_RATE_WINDOW_MS`,
 `AUTH_RATE_MAX`, `AI_RATE_WINDOW_MS`, and `AI_RATE_MAX`. The standalone and
-Render server use in-process counters; Vercel uses shared Upstash counters.
+Render server use in-process counters; Vercel uses shared MongoDB counters.
 `MCP_SERVER_URL` points directly to the MCP Streamable HTTP endpoint used by
 the authenticated Genie gateway. In combined local mode, use
 `http://127.0.0.1:3000/mcp`.
 
 `SEED_ALLOW_UPSERT` and `ADMIN_BOOTSTRAP_EMAIL` are operator-only settings
 described below. Do not set them as routine application configuration.
-
-Vercel backend deployments also require `UPSTASH_REDIS_REST_URL` and
-`UPSTASH_REDIS_REST_TOKEN` for shared API, authentication, and AI rate limits.
-Keep both values in the Vercel backend project's encrypted environment settings.
 
 ### MCP standalone development (`mcp-server/.env`)
 
@@ -269,8 +265,7 @@ Set these backend project variables in Production and in Preview if preview
 deployments should use the API:
 
 - Required secrets/settings: `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGINS`,
-  `BACKEND_API_URL`, `MCP_SERVER_URL`, `MCP_ALLOWED_HOSTS`,
-  `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN`.
+  `BACKEND_API_URL`, `MCP_SERVER_URL`, and `MCP_ALLOWED_HOSTS`.
 - Set `NODE_ENV=production`, `AUTH_COOKIE_SAME_SITE=none`, and
   `TRUST_PROXY_HOPS=1`.
 - Optional: `MCP_ALLOWED_ORIGINS`, `GEMINI_API_KEY`, `GEMINI_MODEL`, and the
@@ -290,10 +285,15 @@ the Atlas network allowlist is part of your security boundary. Vercel Static
 IPs are a paid Pro/Enterprise feature; configure Atlas with those egress IPs
 when using IP allowlisting.
 
-Vercel rate limits use atomic fixed-window counters in Upstash Redis, shared
-across Function instances. If Upstash is unavailable, API requests fail closed
-with `503` instead of silently dropping rate protection. Local development and
-the persistent Render startup continue to use the existing per-process limiter.
+Vercel rate limits use atomic fixed-window counters in the existing MongoDB
+Atlas database, shared across Function instances. A TTL index removes expired
+counters automatically. If the database or index is unavailable, API requests
+fail closed with `503` instead of silently dropping rate protection. Local
+development and the persistent Render startup continue to use the existing
+per-process limiter. The rate-limit collection stores hashed client keys and
+does not alter restaurant, dish, user, or order records. The application Atlas
+database user needs permission to create the TTL index on this collection; the
+backend creates that index once per warm Function instance.
 
 The MCP endpoint remains stateless and handles each Streamable HTTP request in
 one Function invocation. The `/api/genie/mcp` gateway and tool calls make
