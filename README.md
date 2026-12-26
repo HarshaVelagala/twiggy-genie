@@ -90,13 +90,28 @@ Admin routes are protected by the dmin role. Ordinary customer accounts cannot 
 
 - Admin portal path: /admin
 - Full deployed admin URL: https://twiggy-genie-web-iota.vercel.app/admin
-- Admin navigation appears only for accounts with ole: "admin".
+- Admin navigation appears only for accounts with 
+ole: "admin".
 - Admin capabilities include restaurant, dish, and order management.
 
 Admin accounts are provisioned through the documented operator-only bootstrap process using ADMIN_BOOTSTRAP_EMAIL and 
 pm run admin:promote. No public admin registration endpoint exists.
 
 Evaluator note: If demo admin access is needed, contact the repository owner privately. No admin credentials are published in this repository.
+### Temporary Evaluator Admin Access
+
+For evaluation purposes, temporary administrator access is available until **January 11, 2027**.
+
+- **Admin Portal:** https://twiggy-genie-web-iota.vercel.app/admin
+- **Access Type:** Administrator
+- **Username / Email:** [Your admin email]
+- **Password:** [Share securely with authorized evaluators]
+
+**Important:**
+- These credentials are provided exclusively for project evaluation.
+- Access expires on January 11, 2027.
+- Please do not share these credentials publicly.
+- Normal customer accounts do not have administrator privileges.
 
 ## Application Screenshots
 
