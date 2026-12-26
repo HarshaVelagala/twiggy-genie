@@ -72,6 +72,32 @@ The backend remains the source of truth for pricing, availability, restrictions,
 - Order status and history.
 - Admin routes for catalog and order management.
 
+## Customer and Admin Access
+
+### Customer Access
+
+Open the deployed frontend: https://twiggy-genie-web-iota.vercel.app
+
+1. Register a new customer account or sign in.
+2. Browse restaurants and dishes.
+3. Manage the cart.
+4. Use the Genie AI food discovery and ordering interface.
+5. Preview and explicitly confirm orders.
+
+### Admin Portal Access
+
+Admin routes are protected by the dmin role. Ordinary customer accounts cannot access them.
+
+- Admin portal path: /admin
+- Full deployed admin URL: https://twiggy-genie-web-iota.vercel.app/admin
+- Admin navigation appears only for accounts with ole: "admin".
+- Admin capabilities include restaurant, dish, and order management.
+
+Admin accounts are provisioned through the documented operator-only bootstrap process using ADMIN_BOOTSTRAP_EMAIL and 
+pm run admin:promote. No public admin registration endpoint exists.
+
+Evaluator note: If demo admin access is needed, contact the repository owner privately. No admin credentials are published in this repository.
+
 ## Application Screenshots
 
 Place screenshots in a `docs/screenshots/` directory using the suggested filenames below.
@@ -408,3 +434,4 @@ No license file was found in the repository. No license is specified.
 ## Acknowledgements
 
 Twiggy Genie is built with React, Express, MongoDB, the Model Context Protocol SDK, and Google Gemini.
+
