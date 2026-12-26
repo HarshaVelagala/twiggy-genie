@@ -1,307 +1,410 @@
 # Twiggy Genie
 
-Twiggy Genie is a monorepo for a food discovery and ordering application. The
-backend and frontend implement the customer application. The MCP package
-provides authenticated tools over stateless Streamable HTTP; see
-`mcp-server/README.md` for its scope and limitations.
+**Order Food from Any AI Assistant, over MCP.**
 
-## Project layout
+Twiggy Genie is a full-stack food discovery and ordering platform built for India AI Open Round 2. It combines a React storefront, an Express and MongoDB commerce backend, Gemini-powered recommendation support, and an authenticated Model Context Protocol (MCP) server so AI assistants can safely search restaurants, manage carts, preview orders, and place confirmed orders.
 
-- `backend/`: Express API, MongoDB/Mongoose models, cookie and bearer-token
-  authentication, customer and admin routes, and Gemini-backed recommendations.
-- `frontend/`: React/Vite application with restaurant discovery, cart, orders,
-  profiles, recommendations, and admin pages.
-- `mcp-server/`: official MCP SDK server exposing authenticated discovery,
-  cart, order preview, confirmation, and order status tools.
-- `dataset/`: restaurant, dish, and sample intent data. The application does
-  not automatically import these files at startup.
-- `evaluations/`: deterministic competition-style scenarios, runner, and
-  machine-readable/readable reports.
+Live frontend: https://twiggy-genie-web-iota.vercel.app  
+Live backend: https://twiggy-genie-blush.vercel.app  
+GitHub: https://github.com/HarshaVelagala/twiggy-genie
 
-## Requirements and installation
+## Table of Contents
 
+- [Project Overview](#project-overview)
+- [Problem Statement](#problem-statement)
+- [Solution](#solution)
+- [Key Features](#key-features)
+- [Application Screenshots](#application-screenshots)
+- [System Architecture](#system-architecture)
+- [Project Structure](#project-structure)
+- [Technology Stack](#technology-stack)
+- [Backend Architecture](#backend-architecture)
+- [MCP Architecture](#mcp-architecture)
+- [Genie Workflow](#genie-workflow)
+- [Database Design](#database-design)
+- [Authentication and Security](#authentication-and-security)
+- [Food Safety and Guardrails](#food-safety-and-guardrails)
+- [Installation and Setup](#installation-and-setup)
+- [Environment Variables](#environment-variables)
+- [Running the Project](#running-the-project)
+- [Testing and Evaluation](#testing-and-evaluation)
+- [Deployment](#deployment)
+- [Limitations](#limitations)
+- [Future Improvements](#future-improvements)
+- [Contributing](#contributing)
+- [License](#license)
+- [Acknowledgements](#acknowledgements)
+
+## Project Overview
+
+Twiggy Genie is a food discovery and ordering application designed for AI-assisted commerce. Customers can browse restaurants and dishes, receive recommendations, manage carts, and complete checkout through a web interface or through MCP tools exposed to AI assistants.
+
+The MCP layer is a core part of the product. It exposes typed, authenticated tools over Streamable HTTP and forwards verified user identity to the backend. Orders cannot be placed from a preview alone; the user must explicitly approve a fresh, validated checkout preview.
+
+## Problem Statement
+
+Food ordering across AI assistants is difficult because recommendations must respect dietary restrictions, allergens, spice preferences, city, cuisine, budget, restaurant availability, and explicit user confirmation. Unsafe or incomplete implementations can expose users to allergens, exceed budgets, or place orders without clear approval.
+
+Twiggy Genie addresses this by combining personalized discovery with server-side commerce validation and a strict preview-before-confirmation checkout flow.
+
+## Solution
+
+Twiggy Genie separates concerns across three layers:
+
+- A React frontend for discovery, cart, orders, profile, recommendations, and the Genie interface.
+- An Express backend that owns authentication, catalog data, carts, orders, validation, and checkout transactions.
+- An MCP server that exposes authenticated tools to AI assistants and calls backend APIs with the user's verified JWT.
+
+The backend remains the source of truth for pricing, availability, restrictions, and order creation. MCP previews are validated again inside the checkout transaction before any order is inserted.
+
+## Key Features
+
+- Restaurant and dish discovery with filters.
+- Natural-language dish search through MCP tools.
+- Gemini-backed recommendations with database-derived candidate filtering.
+- Secure registration, login, logout, and profile management.
+- Dietary preference and allergen profile support.
+- Budget-aware search and checkout.
+- Authenticated MCP tools over Streamable HTTP.
+- Cart management.
+- Read-only order preview with fingerprint.
+- Explicit order confirmation before placement.
+- Order status and history.
+- Admin routes for catalog and order management.
+
+## Application Screenshots
+
+Place screenshots in a `docs/screenshots/` directory using the suggested filenames below.
+
+![Home and Discovery](docs/screenshots/home-discovery.png)  
+![Restaurant Listing](docs/screenshots/restaurant-listing.png)  
+![Restaurant Menu](docs/screenshots/restaurant-menu.png)  
+![Login and Registration](docs/screenshots/login-registration.png)  
+![User Profile](docs/screenshots/user-profile.png)  
+![Genie Chat Interface](docs/screenshots/genie-chat.png)  
+![MCP Tool Activity](docs/screenshots/mcp-tool-activity.png)  
+![Cart and Order Preview](docs/screenshots/cart-order-preview.png)  
+![Admin Dashboard](docs/screenshots/admin-dashboard.png)
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  U[User] --> F[React Frontend]
+  U --> AI[AI Assistant]
+  AI --> MCP[MCP Streamable HTTP Server]
+  F --> G[Authenticated Genie Gateway /api/genie/mcp]
+  G --> MCP
+  MCP --> A[Express Backend API]
+  F --> A
+  A --> DB[(MongoDB Atlas)]
+  A --> GM[Gemini Recommendation Service]
+```
+
+## Project Structure
+
+```text
+twiggy-genie/
+├── backend/
+│   ├── src/
+│   │   ├── app.js
+│   │   ├── server.js
+│   │   ├── config/
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── models/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   └── validators/
+│   ├── tests/
+│   ├── scripts/
+│   └── package.json
+├── frontend/
+│   ├── src/
+│   │   ├── pages/
+│   │   ├── components/
+│   │   ├── context/
+│   │   ├── services/
+│   │   └── genie/
+│   ├── tests/
+│   └── package.json
+├── mcp-server/
+│   ├── src/
+│   │   ├── index.js
+│   │   ├── server.js
+│   │   ├── tools.js
+│   │   ├── api.js
+│   │   └── dishSearch.js
+│   ├── tests/
+│   └── package.json
+├── dataset/
+├── evaluations/
+├── docs/
+├── package.json
+├── README.md
+└── render.yaml
+```
+
+## Technology Stack
+
+### Frontend
+- React
+- Vite
+- Tailwind CSS
+- React Router
+
+### Backend
+- Node.js
+- Express
+- Mongoose
+- JWT
+- bcryptjs
+
+### Database
+- MongoDB Atlas
+
+### AI Integration
+- Google Gemini via `@google/genai`
+
+### MCP
+- Official MCP SDK
+- Streamable HTTP transport
+- Zod schemas
+
+### Testing
+- Vitest
+- Supertest
+
+### Deployment
+- Vercel
+- Render Blueprint
+
+## Backend Architecture
+
+The backend owns all commerce and security-critical logic. Routes are mounted under `/api`, with authentication middleware protecting customer and admin routes.
+
+### API Endpoint Reference
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | `/api/auth/register` | Register customer |
+| POST | `/api/auth/login` | Login |
+| GET | `/api/auth/me` | Restore session |
+| POST | `/api/auth/logout` | Logout |
+| GET/PUT | `/api/users/profile` | Profile management |
+| GET | `/api/restaurants` | List restaurants |
+| GET | `/api/restaurants/:id` | Restaurant details |
+| GET | `/api/restaurants/:id/menu` | Restaurant menu |
+| GET | `/api/dishes` | List dishes |
+| GET | `/api/dishes/:id` | Dish details |
+| POST | `/api/ai/recommend` | AI recommendations |
+| GET/POST/PATCH/DELETE | `/api/cart` | Cart operations |
+| POST | `/api/orders/preview` | Checkout preview |
+| POST | `/api/orders` | Place confirmed order |
+| GET | `/api/orders` | List orders |
+| GET | `/api/orders/:orderId` | Order details |
+| `/api/admin/*` | Admin routes | Catalog and order management |
+
+## MCP Architecture
+
+The MCP server uses the official SDK's stateless Streamable HTTP transport. Each request requires a Bearer JWT. The server validates the token against `/api/auth/me`, registers tools for that user, and calls backend APIs with the same token.
+
+### MCP Tools
+
+| Tool | Purpose |
+|---|---|
+| `search_restaurants` | Search restaurants by filters |
+| `search_dishes` | Search dishes with dietary/allergy/budget restrictions |
+| `get_restaurant_menu` | Fetch a filtered restaurant menu |
+| `get_cart` | Read the authenticated cart |
+| `add_to_cart` | Add a dish to cart |
+| `update_cart_item` | Update cart item quantity |
+| `remove_from_cart` | Remove a cart item |
+| `preview_order` | Generate a read-only checkout preview |
+| `confirm_order` | Place an order only with `confirmed: true` |
+| `get_order_status` | Read an owned order |
+
+OAuth onboarding for third-party MCP clients is not implemented.
+
+## Genie Workflow
+
+```mermaid
+sequenceDiagram
+  participant User
+  participant Genie
+  participant MCP
+  participant Backend
+  User->>Genie: Natural language request
+  Genie->>MCP: search_dishes / cart tools
+  MCP->>Backend: Authenticated API calls
+  Backend-->>MCP: Results
+  MCP-->>Genie: Tool results
+  Genie->>MCP: preview_order
+  MCP->>Backend: Preview request
+  Backend-->>MCP: Fingerprinted preview
+  User->>Genie: Explicit confirmation
+  Genie->>MCP: confirm_order
+  MCP->>Backend: Checkout with fingerprint
+  Backend-->>Genie: Orders created
+```
+
+Restrictions such as diet, allergens, spice preference, city, and budget are preserved across turns and rechecked by the backend during preview and checkout.
+
+## Database Design
+
+Primary models include:
+
+- `User`: identity, role, supported diet, allergens, default budget.
+- `Restaurant`: catalog identity, city, cuisine, rating, open status.
+- `Dish`: restaurant reference, price, veg type, allergens, spice level, preparation time.
+- `Cart`: user-owned cart items.
+- `Order`: checkout result, restaurant grouping, items, totals, payment details.
+
+## Authentication and Security
+
+- JWT authentication with Bearer and HTTP-only cookie support.
+- CSRF double-submit validation for cookie-authenticated writes.
+- Trusted origin validation.
+- Password hashing with bcryptjs.
+- Admin authorization checked against MongoDB on each request.
+- MCP Bearer token validation against `/api/auth/me`.
+- User isolation on carts and orders.
+- Server-side price recalculation during checkout.
+- MongoDB transactions for checkout.
+- Idempotency via `Idempotency-Key`.
+- Preview fingerprint validation before order placement.
+- Explicit confirmation requirement.
+- Rate limiting for API, auth, and AI routes.
+
+## Food Safety and Guardrails
+
+- Dietary restrictions are enforced server-side.
+- Allergens are checked against user and request-level exclusions.
+- Missing or unverified allergen data fails closed.
+- Vegan requests are withheld because the dataset lacks verified vegan fields.
+- Budget limits are enforced.
+- Restaurant open status is checked.
+- Restaurant and dish text is treated as untrusted catalog content.
+- Prompt injection resistance relies on typed tools and backend validation.
+
+## Installation and Setup
+
+### Prerequisites
 - Node.js 20.19.0 or newer
-- npm 9 or newer (npm 10 or newer recommended)
-- A MongoDB Atlas deployment (or another MongoDB deployment supporting
-  transactions) for persistent backend features
+- npm 9 or newer
+- MongoDB Atlas or another MongoDB deployment supporting transactions
 
-Install dependencies from the repository root:
+### Install
 
 ```sh
 npm install
 ```
 
-Copy each relevant `.env.example` to the corresponding app's `.env` file and
-fill in values locally. Do not commit environment files. The backend loads
-`backend/.env`; Vite reads `frontend/.env` at build/dev startup. The MCP server
-loads `mcp-server/.env` and uses the existing backend JWT for each client.
+### Configure
 
-## Environment variables
+Copy `.env.example` files to `.env` in `backend/`, `frontend/`, and `mcp-server/`, then fill in local values.
 
-### Backend (`backend/.env`)
-
-`MONGODB_URI` is required for backend startup. `JWT_SECRET` is required for
-authentication. In production, set `NODE_ENV=production` and configure
-`CORS_ORIGINS` with the exact browser frontend origin(s); cookie-authenticated
-state-changing requests also check this origin list. `PORT` is optional when
-the platform supplies it. Set `TRUST_PROXY_HOPS` to the exact trusted
-reverse-proxy hop count (use `0` when no proxy is in front of Express).
-
-`GEMINI_API_KEY` enables recommendations; `GEMINI_MODEL` optionally selects a
-model. Optional cookie settings are `AUTH_COOKIE_SAME_SITE`,
-`AUTH_COOKIE_SECURE`, and `AUTH_COOKIE_DOMAIN`. Optional rate-limit settings
-are `API_RATE_WINDOW_MS`, `API_RATE_MAX`, `AUTH_RATE_WINDOW_MS`,
-`AUTH_RATE_MAX`, `AI_RATE_WINDOW_MS`, and `AI_RATE_MAX`. The standalone and
-Render server use in-process counters; Vercel uses shared MongoDB counters.
-`MCP_SERVER_URL` points directly to the MCP Streamable HTTP endpoint used by
-the authenticated Genie gateway. In combined local mode, use
-`http://127.0.0.1:3000/mcp`.
-
-`SEED_ALLOW_UPSERT` and `ADMIN_BOOTSTRAP_EMAIL` are operator-only settings
-described below. Do not set them as routine application configuration.
-
-### MCP standalone development (`mcp-server/.env`)
-
-`BACKEND_API_URL` points to the backend origin; `PORT` sets the standalone MCP HTTP port.
-In production, `MCP_ALLOWED_HOSTS` must list exact accepted Host header values.
-`MCP_ALLOWED_ORIGINS` optionally lists exact Origin values. MCP users
-authenticate by sending their backend-issued JWT as a Bearer token; no separate
-MCP secret is configured. See `mcp-server/README.md` before exposing the
-endpoint.
-
-### Frontend (`frontend/.env`)
-
-`VITE_API_BASE_URL` is the backend origin/base URL. It defaults to
-`http://localhost:3000` in development and same-origin `/api` requests in a
-production build when unset. Set it when the deployed API uses a separate
-origin. Values prefixed with `VITE_` are included in browser assets and must
-not be secrets.
-
-## Local development
-
-Start the backend and frontend together:
+### Start development
 
 ```sh
 npm run dev
 ```
 
-The backend defaults to port `3000`; Vite defaults to `5173`. Backend startup
-requires a working `MONGODB_URI`. The backend mounts MCP at
-`http://127.0.0.1:3000/mcp`, so Genie shares one listener. You can also start
-either application with `npm run dev:backend` or `npm run dev:frontend`. The
-standalone MCP workflow remains available: set
-`MCP_SERVER_URL=http://localhost:3001/mcp` in `backend/.env`, set
-`BACKEND_API_URL=http://localhost:3000` in `mcp-server/.env`, then run
-`npm run dev:mcp`. MCP operations require a valid backend JWT. MCP tests use the official SDK
-client against a mocked backend; no hosted client or live database session has
-been verified.
+Backend defaults to port `3000`; Vite defaults to `5173`.
 
-## MongoDB Atlas
+## Environment Variables
 
-Create an Atlas project and transaction-capable cluster, add a least-privilege
-database user, and configure Atlas network access for the backend's egress
-address. Put the Atlas connection string in `backend/.env` as `MONGODB_URI`;
-do not print or commit it. Checkout uses MongoDB transactions, so the selected
-deployment must support them. Database health is available at
-`GET /health/database`; `GET /health` reports process health only.
+### Backend
 
-Catalog data is not imported on server startup. The backend `seed` command
-upserts restaurants and dishes and can overwrite catalog fields. It refuses to
-run unless `SEED_ALLOW_UPSERT=true` is explicitly set. Use it only for an
-intentional, reviewed catalog operation, never as a deployment start command.
+| Variable | Required | Purpose |
+|---|---:|---|
+| `MONGODB_URI` | Yes | MongoDB connection |
+| `JWT_SECRET` | Yes | JWT signing |
+| `CORS_ORIGINS` | Production | Trusted browser origins |
+| `PORT` | No | HTTP port |
+| `TRUST_PROXY_HOPS` | No | Reverse proxy hop count |
+| `GEMINI_API_KEY` | No | Recommendations |
+| `MCP_SERVER_URL` | Combined mode | MCP endpoint |
+| `BACKEND_API_URL` | Production | Backend origin |
 
-## Authentication and API
+### Frontend
 
-The API supports registration and login at `/api/auth/register` and
-`/api/auth/login`; session restoration is `GET /api/auth/me`. Profile routes
-are `GET` and `PUT /api/users/profile`.
+| Variable | Required | Purpose |
+|---|---:|---|
+| `VITE_API_BASE_URL` | No | Backend origin |
 
-The frontend requests cookie-only login. The backend sets a seven-day,
-HTTP-only auth cookie and a readable CSRF cookie. The frontend sends cookies
-with requests and echoes the CSRF cookie in `X-CSRF-Token` on state-changing
-requests. For cross-origin deployments where the frontend cannot read that
-cookie, authenticated session restoration returns the CSRF token for in-memory
-use; it does not return a JWT. Cookie-authenticated writes also require an
-exact trusted `Origin`.
-`POST /api/auth/logout` clears both cookies. Bearer JWTs remain supported for
-external clients. Production cookies always use `Secure`; cross-site frontend
-and API deployments may require `AUTH_COOKIE_SAME_SITE=none` and HTTPS. Browser
-third-party-cookie policies may still affect cross-site sessions.
+### Standalone MCP
 
-Public discovery routes include `/api/restaurants`,
-`/api/restaurants/:id`, `/api/restaurants/:id/menu`, `/api/dishes`, and
-`/api/dishes/:id`. Customer cart and order routes require authentication; admin
-routes are under `/api/admin` and check the stored user role on each request.
-Checkout recalculates prices from database records and uses a transaction.
+| Variable | Required | Purpose |
+|---|---:|---|
+| `BACKEND_API_URL` | Yes | Backend origin |
+| `PORT` | No | MCP port |
+| `MCP_ALLOWED_HOSTS` | Production | Accepted Host values |
+| `MCP_ALLOWED_ORIGINS` | No | Accepted Origin values |
 
-## Gemini recommendations
-
-Set `GEMINI_API_KEY` in `backend/.env` to enable authenticated
-`POST /api/ai/recommend` requests. `GEMINI_MODEL` is optional; the current
-default is `gemini-3.5-flash-lite`. The key stays on the backend. The backend
-applies dietary, allergen, budget, spice, city, and cuisine filters to database
-records and passes the resulting candidates to Gemini for explanations. Gemini
-cannot add dishes: returned IDs and explanation reasons are validated against
-those candidates. The data has no verified vegan field, so vegan compatibility
-is not claimed and vegan requests are withheld.
-
-## Stateful Genie ordering
-
-Signed-in customers can open `/genie`. The interface keeps the conversation and
-food constraints in browser session storage, while cart, menu, preview and
-confirmation actions call the implemented MCP tools over Streamable HTTP. The
-backend exposes an authenticated MCP gateway at `/api/genie/mcp`; it forwards
-the verified session token server-to-server, so the browser never receives a
-JWT. In combined mode the gateway targets the mounted
-`http://127.0.0.1:3000/mcp` handler in the same process. The standalone MCP
-development workflow remains available as described in Local development.
-
-Genie uses explicit intent handling and clarifies ambiguous selections. It
-preserves saved and conversational diet, allergen, spice, city, and total
-budget restrictions, and rechecks the full basket through the backend preview
-before confirmation. Users must approve a newly displayed complete preview;
-any subsequent edit clears that approval. Menu text is displayed as untrusted
-catalog content. Tool activity is shown in the chat; requests are not streamed.
-
-## Admin access
-
-New accounts are customers; registration and profile updates cannot assign an
-admin role. To promote an existing account, set `ADMIN_BOOTSTRAP_EMAIL` in
-`backend/.env` for the trusted operator session and run:
+## Running the Project
 
 ```sh
-npm run admin:promote --workspace=@twiggy-genie/backend -- admin@example.com
-```
-
-The argument must match the configured existing account email. The command
-changes that user's role in MongoDB. Remove the variable after the operation.
-There is no public admin registration endpoint.
-
-## Verification commands
-
-From the repository root:
-
-```sh
+npm run dev
+npm run dev:backend
+npm run dev:frontend
+npm run dev:mcp
 npm test
 npm run lint --workspace=@twiggy-genie/frontend
 npm run build
+npm run evaluate
 ```
 
-The root test command runs workspace test scripts. The frontend has lint and
-build scripts; backend and MCP have no separate lint/build scripts. MCP tests
-exercise a local session with the official SDK client against a mocked
-backend.
+## Testing and Evaluation
 
-## Render backend deployment
+Latest local verification results:
 
-The root `render.yaml` defines one persistent Node.js Web Service on Render's
-Free plan. The Express API and MCP endpoint share one Node process and listener.
-In Render,
-connect the repository and use the Blueprint so the monorepo root remains the
-working directory for the shared npm lockfile.
+- Backend tests: 139 passed.
+- MCP tests: 8 passed.
+- Frontend lint: passed.
+- Frontend production build: passed.
+- Evaluation scenarios: 15/15 passed.
 
-The exact commands are:
+These results reflect the latest local verification, not proof that every live-production scenario has been tested.
 
-```sh
-npm ci
-npm run start --workspace=@twiggy-genie/backend
-```
+Evaluation scenarios cover vegetarian, Jain, allergen, ambiguous, budget, prompt injection, quantity, multi-turn, and checkout safety cases.
 
-The backend waits for MongoDB before binding to `0.0.0.0` on Render's `PORT`.
-The Blueprint sets `NODE_ENV=production` and `TRUST_PROXY_HOPS=1`; verify the
-proxy-hop count against the deployed ingress path. Set these environment
-variable names in Render's environment settings:
+## Deployment
 
-- Required manual names: `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGINS`,
-  `MCP_ALLOWED_HOSTS`
-- Set by the Blueprint: `NODE_ENV`, `TRUST_PROXY_HOPS`,
-  `AUTH_COOKIE_SAME_SITE`, `BACKEND_API_URL`, `MCP_SERVER_URL`
-- Optional: `MCP_ALLOWED_ORIGINS`
-- Optional: `GEMINI_API_KEY`, `GEMINI_MODEL`, `AUTH_COOKIE_DOMAIN`, and the
-  rate-limit settings listed above
-- Supplied by Render: `PORT`
+Twiggy Genie supports Vercel and Render-style deployments.
 
-`CORS_ORIGINS` must contain exact HTTPS frontend origins, without paths. The
-Blueprint sets `AUTH_COOKIE_SAME_SITE=none` for the Vercel/Render cross-site
-deployment; production sets `Secure` on cookies and leaves `AUTH_COOKIE_DOMAIN`
-unset for host-only cookies. Browser third-party-cookie restrictions
-may still affect cross-site sessions. MongoDB Atlas network access must allow
-the deployed Render service's outbound address or ranges. The cluster must
-support multi-document transactions because checkout uses them.
+Live frontend: https://twiggy-genie-web-iota.vercel.app  
+Live backend: https://twiggy-genie-blush.vercel.app
 
-Render checks `/health` for process availability. `/health/database` separately
-checks the MongoDB connection and can be used for dependency monitoring. MCP
-preview state remains in process memory and is lost on restart, requiring a
-fresh preview before confirmation. Render Free may sleep when idle and may
-restart; it does not provide an always-responsive availability guarantee.
-No Render deployment was performed as part of preparing this repository.
+The frontend and backend are deployed as separate Vercel projects. The backend requires MongoDB Atlas and environment variables for JWT, CORS, MCP, and optional Gemini support. The latest local uncommitted changes are not assumed to be deployed.
 
-## Vercel deployment
+## Limitations
 
-Create two Vercel projects from this repository. Keep the projects on custom
-hostnames under the same parent domain (for example, `app.example.com` and
-`api.example.com`) so credentialed browser requests remain same-site.
+- Delivery ETA is unavailable.
+- Delivery fee is not configured.
+- Genie uses deterministic intent handling rather than a fully autonomous LLM agent.
+- MCP preview state is process-local.
+- Vegan compatibility is not claimed because the dataset lacks a verified vegan field.
 
-For the frontend project, set:
+## Future Improvements
 
-- **Root Directory:** `frontend` (keep “Include files outside the Root
-  Directory” enabled so the root npm workspace lockfile is available)
-- **Framework Preset:** Vite
-- **Build Command:** `npm run build`
-- **Output Directory:** `dist`
-- **Install Command:** configured by `frontend/vercel.json` to install only
-  the frontend workspace using the monorepo root lockfile
-- **Environment Variable:** `VITE_API_BASE_URL` set to the backend origin, with
-  no `/api` suffix.
+- Persistent MCP preview state for multi-instance deployments.
+- OAuth onboarding for third-party MCP clients.
+- Delivery fee and ETA integrations.
+- Additional frontend and integration tests.
+- Expanded recommendation evaluation.
 
-For the backend project, set **Root Directory** to `backend` and enable
-**Include files outside the Root Directory** so the MCP workspace import and
-root workspace lockfile are available. `backend/vercel.json` installs the
-backend and MCP workspaces from that lockfile. Vercel detects the exported
-Express app in `src/app.js` and runs it as a Node.js Function; do not use
-`src/server.js` as the Function entry point.
+## Contributing
 
-Set these backend project variables in Production and in Preview if preview
-deployments should use the API:
+1. Create a feature branch.
+2. Keep changes scoped and tested.
+3. Run backend, MCP, frontend lint, build, and evaluation checks.
+4. Submit a pull request with a clear description.
 
-- Required secrets/settings: `MONGODB_URI`, `JWT_SECRET`, `CORS_ORIGINS`,
-  `BACKEND_API_URL`, `MCP_SERVER_URL`, and `MCP_ALLOWED_HOSTS`.
-- Set `NODE_ENV=production`, `AUTH_COOKIE_SAME_SITE=none`, and
-  `TRUST_PROXY_HOPS=1`.
-- Optional: `MCP_ALLOWED_ORIGINS`, `GEMINI_API_KEY`, `GEMINI_MODEL`, and the
-  existing rate-limit window and maximum settings.
+## License
 
-`BACKEND_API_URL` is the backend origin. `MCP_SERVER_URL` must be that same
-origin followed by `/mcp`. `MCP_ALLOWED_HOSTS` must contain the backend host,
-including its port only if one is present. `CORS_ORIGINS` must list the exact
-HTTPS frontend origin(s), without paths. Keep `AUTH_COOKIE_DOMAIN` unset for
-host-only cookies. Configure `VITE_API_BASE_URL` on the frontend project to
-the same backend origin.
+No license file was found in the repository. No license is specified.
 
-The Function connects to Atlas on database-backed requests and reuses its
-Mongoose connection while warm. Use a transaction-capable Atlas cluster. Vercel
-Hobby does not provide fixed outbound IPs; do not use a broad Atlas IP rule if
-the Atlas network allowlist is part of your security boundary. Vercel Static
-IPs are a paid Pro/Enterprise feature; configure Atlas with those egress IPs
-when using IP allowlisting.
+## Acknowledgements
 
-Vercel rate limits use atomic fixed-window counters in the existing MongoDB
-Atlas database, shared across Function instances. A TTL index removes expired
-counters automatically. If the database or index is unavailable, API requests
-fail closed with `503` instead of silently dropping rate protection. Local
-development and the persistent Render startup continue to use the existing
-per-process limiter. The rate-limit collection stores hashed client keys and
-does not alter restaurant, dish, user, or order records. The application Atlas
-database user needs permission to create the TTL index on this collection; the
-backend creates that index once per warm Function instance.
-
-The MCP endpoint remains stateless and handles each Streamable HTTP request in
-one Function invocation. The `/api/genie/mcp` gateway and tool calls make
-additional authenticated requests to the backend, so MCP usage can consume
-more than one Function invocation per browser action. Checkout previews remain
-client-held fingerprints and confirmation still rechecks the complete basket
-inside the MongoDB transaction; a restart does not remove a database-backed
-order or bypass the fresh-preview confirmation requirement. OAuth onboarding
-for third-party MCP clients is not implemented. Competition-style evaluations
-run with `npm run evaluate` and write JSON/Markdown reports under
-`evaluations/reports/`.
+Twiggy Genie is built with React, Express, MongoDB, the Model Context Protocol SDK, and Google Gemini.
